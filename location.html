@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مشاركة الموقع</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            max-width: 400px;
+            width: 100%;
+            text-align: center;
+        }
+        .btn {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px;
+            transition: all 0.3s ease;
+            width: 100%;
+        }
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+        .btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+        .status {
+            margin: 20px 0;
+            padding: 15px;
+            border-radius: 10px;
+            font-weight: bold;
+        }
+        .success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        .info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+        .location-info {
+            text-align: right;
+            margin: 15px 0;
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 10px;
+        }
+        .city-input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-size: 16px;
+            margin: 10px 0;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>📍 مشاركة الموقع</h2>
+        <p>اختر إحدى الطرق لمشاركة موقعك:</p>
+        
+        <button id="getLocationBtn" class="btn" onclick="getLocation()">
+            🌍 الحصول على الموقع التلقائي
+        </button>
+        
+        <div style="margin: 20px 0; color: #666;">أو</div>
+        
+        <input type="text" id="cityInput" class="city-input" placeholder="اكتب اسم مدينتك هنا">
+        <button class="btn" onclick="submitCity()">
+            📝 إرسال المدينة
+        </button>
+        
+        <div id="status"></div>
+        <div id="locationInfo" class="location-info" style="display: none;"></div>
+    </div>
+
+    <script>
+        let userLocation = null;
+        
+        // استلام معرف المستخدم من URL
+        const urlParams = new URLSearchParams(window.location.search);
+        const userId = urlParams.get('user_id') || 'default_user';
+
+        function showStatus(message, type) {
+            const statusDiv = document.getElementById('status');
+            statusDiv.innerHTML = message;
+            statusDiv.className = `status ${type}`;
+        }
+
+        function getLocation() {
+            const btn = document.getElementById('getLocationBtn');
+            btn.disabled = true;
+            btn.innerHTML = '⏳ جاري الحصول على الموقع...';
+            
+            showStatus('🔍 جاري البحث عن موقعك...', 'info');
+
+            if (!navigator.geolocation) {
+                showStatus('❌ المتصفح لا يدعم خدمة الموقع', 'error');
+                btn.disabled = false;
+                btn.innerHTML = '🌍 الحصول على الموقع التلقائي';
+                return;
+            }
+
+            const options = {
+                enableHighAccuracy: true,
+                timeout: 10000,
+                maximumAge: 0
+            };
+
+            navigator.geolocation.getCurrentPosition(
+                function(position) {
+                    userLocation = {
+                        latitude: position.coords.latitude,
+                        longitude: position.coords.longitude,
+                        accuracy: position.coords.accuracy,
+                        type: 'gps'
+                    };
+
+                    displayLocationInfo();
+                    showStatus('✅ تم الحصول على موقعك بنجاح!', 'success');
+                    sendLocationToChatfuel();
+                    
+                    btn.innerHTML = '✓ تم الحصول على الموقع';
+                },
+                function(error) {
+                    let errorMessage = '';
+                    switch(error.code) {
+                        case error.PERMISSION_DENIED:
+                            errorMessage = "❌ تم رفض الإذن للوصول للموقع";
+                            break;
+                        case error.POSITION_UNAVAILABLE:
+                            errorMessage = "❌ معلومات الموقع غير متوفرة";
+                            break;
+                        case error.TIMEOUT:
+                            errorMessage = "⏰ انتهت مهلة البحث عن الموقع";
+                            break;
+                        default:
+                            errorMessage = "❌ حدث خطأ غير معروف";
+                            break;
+                    }
+                    
+                    showStatus(errorMessage + '<br><small>يمكنك كتابة اسم مدينتك في الحقل أدناه</small>', 'error');
+                    btn.disabled = false;
+                    btn.innerHTML = '🌍 الحصول على الموقع التلقائي';
+                },
+                options
+            );
+        }
+
+        function submitCity() {
+            const cityInput = document.getElementById('cityInput');
+            const city = cityInput.value.trim();
+            
+            if (!city) {
+                showStatus('❌ يرجى إدخال اسم المدينة', 'error');
+                return;
+            }
+
+            userLocation = {
+                city: city,
+                type: 'manual'
+            };
+
+            showStatus('✅ تم حفظ مدينتك: ' + city, 'success');
+            sendLocationToChatfuel();
+        }
+
+        function displayLocationInfo() {
+            const locationDiv = document.getElementById('locationInfo');
+            locationDiv.style.display = 'block';
+            
+            if (userLocation.type === 'gps') {
+                locationDiv.innerHTML = `
+                    <strong>📍 تفاصيل الموقع:</strong><br>
+                    خط العرض: ${userLocation.latitude.toFixed(6)}<br>
+                    خط الطول: ${userLocation.longitude.toFixed(6)}<br>
+                    دقة الموقع: ${Math.round(userLocation.accuracy)} متر
+                `;
+            } else {
+                locationDiv.innerHTML = `
+                    <strong>📍 المدينة:</strong> ${userLocation.city}
+                `;
+            }
+        }
+
+        function sendLocationToChatfuel() {
+            // طريقة 1: إعادة التوجيه إلى Messenger مع البيانات
+            const messengerData = encodeURIComponent(JSON.stringify(userLocation));
+            
+            // رابط العودة إلى البوت
+            const botUrl = `https://m.me/YOUR_PAGE_NAME?ref=location_${messengerData}`;
+            
+            // إظهار رسالة نجاح مع إعادة التوجيه
+            showStatus('✅ تم حفظ موقعك بنجاح!<br>🔄 جاري العودة إلى البوت...', 'success');
+            
+            setTimeout(() => {
+                // هذا سيعيد المستخدم للبوت
+                window.location.href = botUrl;
+            }, 2000);
+            
+            // طريقة 2: إرسال البيانات عبر POST request (اختياري)
+            // يمكنك إزالة التعليق عن هذا إذا كان لديك webhook
+            /*
+            fetch('/save-location', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    user_id: userId,
+                    location: userLocation,
+                    timestamp: new Date().toISOString()
+                })
+            }).catch(console.error);
+            */
+        }
+
+        // تنفيذ تلقائي عند تحميل الصفحة
+        window.onload = function() {
+            showStatus('🌟 مرحباً! اختر طريقة مشاركة موقعك', 'info');
+        }
+    </script>
+</body>
+</html>
